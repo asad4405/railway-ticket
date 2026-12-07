@@ -4,6 +4,7 @@ import { trainRouter } from '../modules/train/train.routes';
 
 const router = Router();
 router.use('/trains', trainRouter);
+router.use('/payments', trainRouter);
 
 
 
