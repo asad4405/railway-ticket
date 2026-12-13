@@ -6,6 +6,13 @@ interface TrainFilter {
     destination?: string;
 }
 
+const trainIdFilter = (id: string) => ({
+    $or: [
+        { _id: id },
+        ...(ObjectId.isValid(id) ? [{ _id: new ObjectId(id) }] : []),
+    ],
+});
+
 const loadTrainDatas = async (filter: TrainFilter = {}) => {
     const query: Record<string, unknown> = {};
 
@@ -20,8 +27,7 @@ const loadTrainDatas = async (filter: TrainFilter = {}) => {
 };
 
 const getSingleTrain = async (id: string) => {
-    if (!ObjectId.isValid(id)) return null;
-    return trainCollection.findOne({ _id: new ObjectId(id) });
+    return trainCollection.findOne(trainIdFilter(id));
 };
 
 const createTrain = async (payload: Partial<Train>) => {
@@ -50,8 +56,6 @@ const createTrain = async (payload: Partial<Train>) => {
 };
 
 const updateTrain = async (id: string, payload: Partial<Train>) => {
-    if (!ObjectId.isValid(id)) return null;
-
     const updateFields: Record<string, unknown> = {
         updatedAt: new Date().toISOString(),
     };
@@ -64,21 +68,21 @@ const updateTrain = async (id: string, payload: Partial<Train>) => {
     if (payload.arrivalTime) updateFields.arrivalTime = String(payload.arrivalTime).trim();
     if (payload.capacity !== undefined) updateFields.capacity = Number(payload.capacity);
     if (payload.fare?.amountMinor !== undefined) {
-        updateFields["fare.amountMinor"] = Number(payload.fare.amountMinor);
+        updateFields.fare = {
+            amountMinor: Number(payload.fare.amountMinor),
+            currency: "BDT",
+        };
     }
 
-    const result = await trainCollection.findOneAndUpdate(
-        { _id: new ObjectId(id) },
-        { $set: updateFields },
-        { returnDocument: "after" }
-    );
+    const filter = trainIdFilter(id);
+    const result = await trainCollection.updateOne(filter, { $set: updateFields });
 
-    return result;
+    if (result.matchedCount === 0) return null;
+    return trainCollection.findOne(filter);
 };
 
 const deleteTrain = async (id: string) => {
-    if (!ObjectId.isValid(id)) return null;
-    return trainCollection.deleteOne({ _id: new ObjectId(id) });
+    return trainCollection.deleteOne(trainIdFilter(id));
 };
 
 export default {

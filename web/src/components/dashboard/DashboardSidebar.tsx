@@ -14,7 +14,7 @@ import {
     ShieldCheck,
     PanelLeft,
 } from "lucide-react";
-import { signOut } from "@/lib/auth-client";
+import { signOut, useSession } from "@/lib/auth-client";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,11 +27,10 @@ import {
     SheetTrigger,
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
-
-export type DashboardRole = "passenger" | "controller" | "admin";
+import type { UserRole } from "@/types/user";
 
 const roleMenus: Record<
-    DashboardRole,
+    UserRole,
     { name: string; href: string; icon: React.ComponentType<{ className?: string }> }[]
 > = {
     admin: [
@@ -64,12 +63,12 @@ function SidebarBody({
 }: {
     name: string;
     email: string;
-    role: DashboardRole;
+    role: UserRole;
     pathname: string;
     onLogout: () => void;
 }) {
     const links = roleMenus[role] ?? roleMenus.passenger;
-    const initials = (name || email).slice(0, 2).toUpperCase();
+    const initials = (name || email || "U").slice(0, 2).toUpperCase();
 
     return (
         <div className="flex h-full flex-col justify-between">
@@ -87,7 +86,9 @@ function SidebarBody({
                                 {role}
                             </Badge>
                         </div>
-                        <p className="truncate text-xs text-muted-foreground">{email}</p>
+                        {email ? (
+                            <p className="truncate text-xs text-muted-foreground">{email}</p>
+                        ) : null}
                     </div>
                 </div>
 
@@ -134,16 +135,24 @@ function SidebarBody({
 }
 
 export default function DashboardSidebar({
-    name,
-    email,
-    role,
+    name: propName,
+    email: propEmail,
+    role: propRole,
 }: {
-    name: string;
-    email: string;
-    role: DashboardRole;
+    name?: string;
+    email?: string;
+    role?: UserRole;
 }) {
     const pathname = usePathname();
     const router = useRouter();
+    const { data: session } = useSession();
+
+    const user = session?.user;
+    const rawRole = user?.role ?? propRole;
+    const role: UserRole =
+        rawRole === "admin" || rawRole === "controller" ? rawRole : "passenger";
+    const name = user?.name || user?.email || propName || "User";
+    const email = user?.email || propEmail || "";
 
     async function handleLogout() {
         await signOut();
@@ -153,7 +162,6 @@ export default function DashboardSidebar({
 
     return (
         <>
-            {/* Mobile Sidebar Trigger */}
             <div className="flex items-center justify-between border-b bg-background px-4 py-3 md:hidden">
                 <div className="flex items-center gap-2">
                     <span className="text-sm font-semibold">Menu</span>
@@ -187,8 +195,7 @@ export default function DashboardSidebar({
                 </Sheet>
             </div>
 
-            {/* Desktop Sidebar */}
-            <aside className="hidden w-64 shrink-0 border-r bg-background p-4 md:block md:min-h-[calc(100vh-8rem)]">
+            <aside className="hidden w-64 shrink-0 border-r bg-background p-4 md:sticky md:top-20 md:block md:h-[calc(100vh-6rem)] md:overflow-y-auto">
                 <SidebarBody
                     name={name}
                     email={email}

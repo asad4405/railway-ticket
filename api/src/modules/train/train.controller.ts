@@ -104,6 +104,7 @@ const updateTrain = async (req: Request, res: Response) => {
             data: updated,
         });
     } catch (error) {
+        console.error("Failed to update train:", error);
         res
             .status(500)
             .json({ success: false, message: "Failed to update train", error });
