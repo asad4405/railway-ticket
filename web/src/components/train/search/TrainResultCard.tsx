@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { Users, Signpost } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
-import { getDynamicTrainClasses } from "@/lib/actions/train-classes";
+import {
+    getDynamicTrainClasses,
+    getTrainClassSegmentFare,
+} from "@/lib/actions/train-classes";
 import { cn } from "@/lib/utils";
 import type { TrainItem } from "@/types/train";
 
@@ -56,6 +59,10 @@ export default function TrainResultCard({
             : `${Math.floor(train.durationMinutes / 60)}h ${String(
                   train.durationMinutes % 60
               ).padStart(2, "0")}m`;
+    const displayedOrigin = train.searchOrigin ?? train.origin;
+    const displayedDestination = train.searchDestination ?? train.destination;
+    const displayedDeparture = train.searchDepartureTime ?? train.departureTime;
+    const displayedArrival = train.searchArrivalTime ?? train.arrivalTime;
 
     return (
         <div className="overflow-hidden rounded-md border border-slate-200 bg-white shadow-xs">
@@ -93,9 +100,9 @@ export default function TrainResultCard({
                 <div className="md:col-span-3">
                     <p className="text-sm font-bold text-slate-800 sm:text-base">
                         {displayDate ? `${displayDate}, ` : ""}
-                        {train.departureTime}
+                        {displayedDeparture}
                     </p>
-                    <p className="text-xs text-slate-500">{train.origin}</p>
+                    <p className="text-xs text-slate-500">{displayedOrigin}</p>
                 </div>
 
                 <div className="flex flex-col items-center justify-center md:col-span-5">
@@ -110,10 +117,40 @@ export default function TrainResultCard({
                 <div className="md:col-span-2 md:text-right">
                     <p className="text-sm font-bold text-slate-800 sm:text-base">
                         {displayDate ? `${displayDate}, ` : ""}
-                        {train.arrivalTime}
+                        {displayedArrival}
                     </p>
-                    <p className="text-xs text-slate-500">{train.destination}</p>
+                    <p className="text-xs text-slate-500">{displayedDestination}</p>
                 </div>
+
+                {train.stops?.length ? (
+                    <details className="border-b border-slate-100 px-4 py-3 text-xs sm:px-6">
+                        <summary className="cursor-pointer font-semibold text-emerald-700">
+                            Full route schedule ({train.stops.length} intermediate stops)
+                        </summary>
+                        <ol className="mt-3 space-y-2 border-l border-slate-200 pl-4">
+                            <li>
+                                <span className="font-semibold">{train.origin}</span>
+                                <span className="ml-2 text-slate-500">
+                                    Departure {train.departureTime}
+                                </span>
+                            </li>
+                            {train.stops.map((stop, index) => (
+                                <li key={`${stop.station}-${index}`}>
+                                    <span className="font-semibold">{stop.station}</span>
+                                    <span className="ml-2 text-slate-500">
+                                        Arrival {stop.arrivalTime} · Departure {stop.departureTime}
+                                    </span>
+                                </li>
+                            ))}
+                            <li>
+                                <span className="font-semibold">{train.destination}</span>
+                                <span className="ml-2 text-slate-500">
+                                    Arrival {train.arrivalTime}
+                                </span>
+                            </li>
+                        </ol>
+                    </details>
+                ) : null}
 
                 <div className="flex justify-start border-t border-slate-100 pt-3 md:col-span-2 md:justify-end md:border-t-0 md:border-l md:pt-0 md:pl-4">
                     <Link
@@ -131,7 +168,14 @@ export default function TrainResultCard({
                 {classCards.map((cls) => {
                     const isSelected = isExpanded && activeClass === cls.code;
                     const availableSeats = cls.availableSeats ?? 0;
-                    const hasTickets = Boolean(date) && availableSeats > 0;
+                    const segmentFare = getTrainClassSegmentFare(
+                        train,
+                        cls,
+                        train.searchOrigin ?? from ?? train.origin,
+                        train.searchDestination ?? to ?? train.destination
+                    );
+                    const hasTickets =
+                        Boolean(date) && availableSeats > 0 && segmentFare !== null;
 
                     return (
                         <div
@@ -151,10 +195,12 @@ export default function TrainResultCard({
                                     {cls.code}
                                 </Link>
                                 <p className="mt-1.5 text-lg font-extrabold text-slate-900">
-                                    ৳{cls.fareAmount}
+                                    {segmentFare === null
+                                        ? "Fare not configured"
+                                        : `৳${segmentFare}`}
                                 </p>
                                 <p className="text-[11px] font-medium text-slate-500">
-                                    Fare per seat
+                                    {segmentFare === null ? "Contact admin to configure" : "Fare per seat"}
                                 </p>
                             </div>
 

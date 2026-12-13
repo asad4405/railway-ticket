@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import CoachSeatDrawer from "@/components/train/search/CoachSeatDrawer";
 import TrainResultCard from "@/components/train/search/TrainResultCard";
 import { fetchSeatAvailability } from "@/lib/actions/booking-api";
-import { fetchTrains } from "@/lib/actions/train-api";
+import { fetchStationNames, fetchTrains } from "@/lib/actions/train-api";
 import type { SeatAvailability } from "@/types/booking";
 import type { TrainItem } from "@/types/train";
 
@@ -24,6 +24,7 @@ export default async function TrainSearchPage({
         coach?: string;
         seats?: string;
         station?: string;
+        toStation?: string;
         open?: string;
         bookingId?: string;
         status?: string;
@@ -38,6 +39,7 @@ export default async function TrainSearchPage({
     const targetTrainId = params.trainId?.trim() ?? "";
     const coach = params.coach?.trim() ?? "";
     const boardingStation = params.station?.trim() ?? "";
+    const alightingStation = params.toStation?.trim() ?? "";
     const isOpen = params.open === "1";
 
     const selectedSeats = (params.seats ?? "")
@@ -46,17 +48,33 @@ export default async function TrainSearchPage({
         .filter(Boolean);
 
     let trains: TrainItem[] = [];
+    let stations: string[] = [];
     let loadError = "";
-    try {
-        trains = await fetchTrains({
+    let stationLoadError = "";
+    const [trainsResult, stationsResult] = await Promise.allSettled([
+        fetchTrains({
             origin: from,
             destination: to,
             date,
             seatClass,
-        });
-    } catch (error) {
+        }),
+        fetchStationNames(),
+    ]);
+    if (trainsResult.status === "fulfilled") {
+        trains = trainsResult.value;
+    } else {
         loadError =
-            error instanceof Error ? error.message : "Could not load train schedules.";
+            trainsResult.reason instanceof Error
+                ? trainsResult.reason.message
+                : "Could not load train schedules.";
+    }
+    if (stationsResult.status === "fulfilled") {
+        stations = stationsResult.value;
+    } else {
+        stationLoadError =
+            stationsResult.reason instanceof Error
+                ? stationsResult.reason.message
+                : "Could not load station suggestions.";
     }
 
     const activeDrawerTrain =
@@ -138,6 +156,7 @@ export default async function TrainSearchPage({
                                     id="from"
                                     name="from"
                                     defaultValue={from}
+                                    list="station-suggestions"
                                     placeholder="Dhaka"
                                 />
                             </div>
@@ -148,6 +167,7 @@ export default async function TrainSearchPage({
                                     id="to"
                                     name="to"
                                     defaultValue={to}
+                                    list="station-suggestions"
                                     placeholder="Jamalpur_town"
                                 />
                             </div>
@@ -181,6 +201,16 @@ export default async function TrainSearchPage({
                                 Search Trains
                             </Button>
                         </form>
+                        <datalist id="station-suggestions">
+                            {stations.map((station) => (
+                                <option key={station} value={station} />
+                            ))}
+                        </datalist>
+                        {stationLoadError ? (
+                            <p role="alert" className="mt-3 text-sm text-destructive">
+                                Station suggestions unavailable: {stationLoadError}
+                            </p>
+                        ) : null}
                     </CardContent>
                 </Card>
 
@@ -223,6 +253,7 @@ export default async function TrainSearchPage({
                                                 selectedClass={seatClass}
                                                 selectedCoach={coach}
                                                 boardingStation={boardingStation}
+                                                alightingStation={alightingStation}
                                                 from={from}
                                                 to={to}
                                                 date={date}

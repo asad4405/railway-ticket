@@ -62,6 +62,7 @@ export async function createBookingApi(
             seatClassCode: input.seatClassCode,
             coachCode: input.coachCode,
             boardingStation: input.boardingStation,
+            destinationStation: input.destinationStation,
             passengerName: input.passengerName.trim(),
             passengerEmail: input.passengerEmail.trim().toLowerCase(),
             passengerPhone: input.passengerPhone?.trim() || "",

@@ -43,7 +43,7 @@ function parseTime(value: string) {
     return hours * 60 + minutes;
 }
 
-function getDurationMinutes(departureTime: string, arrivalTime: string) {
+export function getDurationMinutes(departureTime: string, arrivalTime: string) {
     const departure = parseTime(departureTime);
     const arrival = parseTime(arrivalTime);
     if (departure === null || arrival === null) return null;
@@ -73,7 +73,7 @@ function createCoaches(totalSeats: number, codes?: string[]): TrainCoach[] {
 
 export function getTrainClassDefinitions(train: Train): TrainClass[] {
     const storedClasses = Array.isArray(train.classes) ? train.classes : [];
-    const sourceClasses =
+    const sourceClasses: TrainClass[] =
         storedClasses.length > 0
             ? storedClasses
             : [
@@ -130,10 +130,67 @@ export function getTrainClassDefinitions(train: Train): TrainClass[] {
                 fareAmount: toNonNegativeNumber(
                     sourceClass.fareAmount ?? train.fare?.amountMinor ?? 0
                 ),
+                ...(Array.isArray(sourceClass.stopFares)
+                    ? {
+                          stopFares: sourceClass.stopFares.map((stopFare) => ({
+                              station: String(stopFare.station ?? "").trim(),
+                              fareAmount: toNonNegativeNumber(stopFare.fareAmount),
+                          })),
+                      }
+                    : {}),
                 coaches,
             };
         })
         .filter((trainClass): trainClass is TrainClass => trainClass !== null);
+}
+
+export function getTrainSegmentFare(
+    train: Train,
+    trainClass: TrainClass,
+    boardingStation: string,
+    destinationStation: string
+): number | null {
+    const stations = [
+        train.origin,
+        ...(train.stops ?? []).map((stop) => stop.station),
+        train.destination,
+    ];
+    const boardingIndex = stations.findIndex(
+        (station) =>
+            station.trim().toLowerCase() === boardingStation.trim().toLowerCase()
+    );
+    const destinationIndex = stations.findIndex(
+        (station) =>
+            station.trim().toLowerCase() === destinationStation.trim().toLowerCase()
+    );
+
+    if (boardingIndex < 0 || destinationIndex <= boardingIndex) return null;
+
+    const cumulativeFare = (stationIndex: number): number | null => {
+        if (stationIndex === 0) return 0;
+        if (stationIndex === stations.length - 1) return trainClass.fareAmount;
+
+        const stopFare = trainClass.stopFares?.find(
+            (item) =>
+                item.station.trim().toLowerCase() ===
+                stations[stationIndex].trim().toLowerCase()
+        );
+        return stopFare && Number.isFinite(stopFare.fareAmount)
+            ? stopFare.fareAmount
+            : null;
+    };
+
+    const boardingFare = cumulativeFare(boardingIndex);
+    const destinationFare = cumulativeFare(destinationIndex);
+    if (
+        boardingFare === null ||
+        destinationFare === null ||
+        destinationFare < boardingFare
+    ) {
+        return null;
+    }
+
+    return destinationFare - boardingFare;
 }
 
 function trainIdValues(trainId: string) {

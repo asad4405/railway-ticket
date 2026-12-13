@@ -89,7 +89,9 @@ export default async function VerifyBookingPage({
                             </Badge>
                         </CardTitle>
                         <CardDescription>
-                            {booking.trainName} ({booking.trainNumber}) · {booking.journeyDate}
+                            {booking.trainName} ({booking.trainNumber}) · {booking.journeyDate} ·{" "}
+                            {booking.departureTime}
+                            {booking.arrivalTime ? ` – ${booking.arrivalTime}` : ""}
                         </CardDescription>
                     </CardHeader>
                     <CardContent className="grid gap-3 text-sm sm:grid-cols-2">

@@ -9,10 +9,23 @@ export interface TrainCoachOption {
     availableSeats?: number;
 }
 
+export interface TrainStop {
+    station: string;
+    arrivalTime: string;
+    departureTime: string;
+}
+
+export interface TrainStopFare {
+    station: string;
+    fareAmount: number;
+}
+
 export interface TrainClassOption {
     code: string;
     fareAmount: number;
+    stopFares?: TrainStopFare[];
     availableSeats?: number;
+    searchFareAmount?: number | null;
     coaches: TrainCoachOption[];
 }
 
@@ -24,6 +37,11 @@ export interface TrainItem {
     destination: string;
     departureTime: string;
     arrivalTime: string;
+    stops?: TrainStop[];
+    searchOrigin?: string;
+    searchDestination?: string;
+    searchDepartureTime?: string;
+    searchArrivalTime?: string;
     fare?: TrainFare;
     capacity?: number;
     confirmedCount?: number;
@@ -40,6 +58,7 @@ export interface TrainFormInput {
     destination: string;
     departureTime: string;
     arrivalTime: string;
+    stops: TrainStop[];
     fareAmount: number;
     capacity: number;
     classes?: TrainClassOption[];

@@ -9,6 +9,7 @@ export interface Train {
   destination: string;
   departureTime: string;
   arrivalTime: string;
+  stops?: TrainStop[];
   timezone: "Asia/Dhaka";
   fare: {
     amountMinor: number; 
@@ -21,15 +22,27 @@ export interface Train {
   updatedAt: string;
 }
 
+export interface TrainStop {
+  station: string;
+  arrivalTime: string;
+  departureTime: string;
+}
+
 export interface TrainCoach {
   code: string;
   seats: string[];
   availableSeats?: number;
 }
 
+export interface TrainStopFare {
+  station: string;
+  fareAmount: number;
+}
+
 export interface TrainClass {
   code: string;
   fareAmount: number;
+  stopFares?: TrainStopFare[];
   coaches: TrainCoach[];
   availableSeats?: number;
 }

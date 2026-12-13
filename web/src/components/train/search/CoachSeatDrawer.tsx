@@ -5,7 +5,10 @@ import { useRouter } from "next/navigation";
 import { useSession } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { createBookingApi } from "@/lib/actions/booking-api";
-import { getDynamicTrainClasses } from "@/lib/actions/train-classes";
+import {
+    getDynamicTrainClasses,
+    getTrainClassSegmentFare,
+} from "@/lib/actions/train-classes";
 import { cn } from "@/lib/utils";
 import type { SeatAvailability } from "@/types/booking";
 import type { TrainItem } from "@/types/train";
@@ -18,6 +21,7 @@ export default function CoachSeatDrawer({
     selectedClass,
     selectedCoach,
     boardingStation,
+    alightingStation,
     from,
     to,
     date,
@@ -28,6 +32,7 @@ export default function CoachSeatDrawer({
     selectedClass: string;
     selectedCoach: string;
     boardingStation: string;
+    alightingStation: string;
     from: string;
     to: string;
     date: string;
@@ -51,9 +56,6 @@ export default function CoachSeatDrawer({
         const matches = seatAvailability.filter(
             (availability) =>
                 availability.seatCode.trim().toUpperCase() === seat &&
-                (!availability.seatClassCode ||
-                    availability.seatClassCode.toUpperCase() ===
-                        currentClassObj?.code) &&
                 (!availability.coachCode ||
                     availability.coachCode.toUpperCase() === activeCoachCode)
         );
@@ -67,11 +69,6 @@ export default function CoachSeatDrawer({
             coachSeats.includes(seat) &&
             getSeatStatus(seat) === null
     );
-
-    const unitFare = Number(
-        currentClassObj?.fareAmount ?? train.fare?.amountMinor ?? 0
-    );
-    const totalFare = unitFare * validSelected.length;
 
     function makeUrl(overrides: Record<string, string | undefined>) {
         const params = new URLSearchParams();
@@ -94,6 +91,13 @@ export default function CoachSeatDrawer({
         const nextStation =
             overrides.station !== undefined ? overrides.station : boardingStation;
         if (nextStation) params.set("station", nextStation);
+        const nextDestinationStation =
+            overrides.toStation !== undefined
+                ? overrides.toStation
+                : alightingStation;
+        if (nextDestinationStation) {
+            params.set("toStation", nextDestinationStation);
+        }
 
         return `/trains/search?${params.toString()}`;
     }
@@ -109,7 +113,10 @@ export default function CoachSeatDrawer({
         if (validSelected.length === 0) return;
 
         const journeyDate = date || String(formData.get("journeyDate") ?? "").trim();
-        const station = String(formData.get("station") ?? boardingStation).trim();
+        const station = String(formData.get("station") ?? defaultStation).trim();
+        const destinationStation = String(
+            formData.get("destinationStation") ?? defaultDestinationStation
+        ).trim();
         const passengerName = session?.user?.name?.trim() ||
             String(formData.get("passengerName") ?? "").trim();
         const passengerEmail = session?.user?.email?.trim() ||
@@ -124,6 +131,8 @@ export default function CoachSeatDrawer({
             router.push(
                 `${makeUrl({
                     date: journeyDate,
+                    station,
+                    toStation: destinationStation,
                     open: "1",
                     seats: validSelected.join(","),
                 })}&error=${encodeURIComponent(
@@ -141,6 +150,7 @@ export default function CoachSeatDrawer({
                 seatClassCode: currentClassObj?.code ?? "",
                 coachCode: activeCoachCode,
                 boardingStation: station,
+                destinationStation,
                 passengerName,
                 passengerEmail,
                 seats: validSelected,
@@ -151,7 +161,9 @@ export default function CoachSeatDrawer({
                     to
                 )}&date=${encodeURIComponent(journeyDate)}&bookingId=${encodeURIComponent(
                     bookingId
-                )}&station=${encodeURIComponent(station)}&status=locked`
+                )}&station=${encodeURIComponent(station)}&toStation=${encodeURIComponent(
+                    destinationStation
+                )}&status=locked`
             );
             router.refresh();
         } catch (error) {
@@ -160,6 +172,8 @@ export default function CoachSeatDrawer({
             router.push(
                 makeUrl({
                     date: journeyDate,
+                    station,
+                    toStation: destinationStation,
                     open: "1",
                     seats: validSelected.join(","),
                 }) + `&error=${encodeURIComponent(message)}`
@@ -174,8 +188,23 @@ export default function CoachSeatDrawer({
     }
 
     const defaultStation =
-        boardingStation || train.origin;
-    const stations = Array.from(new Set([train.origin, train.destination].filter(Boolean)));
+        boardingStation || from || train.origin;
+    const defaultDestinationStation =
+        alightingStation || to || train.destination;
+    const unitFare = currentClassObj
+        ? getTrainClassSegmentFare(
+              train,
+              currentClassObj,
+              defaultStation,
+              defaultDestinationStation
+          )
+        : null;
+    const totalFare = (unitFare ?? 0) * validSelected.length;
+    const stations = [
+        train.origin,
+        ...(train.stops ?? []).map((stop) => stop.station),
+        train.destination,
+    ];
 
     if (!date) {
         return (
@@ -196,6 +225,12 @@ export default function CoachSeatDrawer({
                     <input type="hidden" name="trainId" value={train._id} />
                     <input type="hidden" name="seatClass" value={currentClassObj?.code ?? ""} />
                     <input type="hidden" name="coach" value={activeCoachCode} />
+                    <input type="hidden" name="station" value={defaultStation} />
+                    <input
+                        type="hidden"
+                        name="toStation"
+                        value={defaultDestinationStation}
+                    />
                     <input type="hidden" name="seats" value="" />
                     <input type="hidden" name="open" value="1" />
                     <div className="space-y-1.5">
@@ -362,7 +397,9 @@ export default function CoachSeatDrawer({
                                                 </td>
                                                 <td className="py-2.5 px-2 font-medium">{seat}</td>
                                                 <td className="py-2.5 px-2 text-right">
-                                                    ৳ {unitFare.toFixed(2)}
+                                                    {unitFare === null
+                                                        ? "Fare not configured"
+                                                        : `৳ ${unitFare.toFixed(2)}`}
                                                 </td>
                                             </tr>
                                         ))
@@ -373,7 +410,11 @@ export default function CoachSeatDrawer({
 
                         <div className="mt-3 flex items-center justify-between border-y border-slate-200 py-2.5 text-xs font-bold text-slate-800">
                             <span>Total:</span>
-                            <span>৳ {totalFare.toFixed(2)}</span>
+                            <span>
+                                {unitFare === null
+                                    ? "Fare not configured"
+                                    : `৳ ${totalFare.toFixed(2)}`}
+                            </span>
                         </div>
 
                         <form action={handleContinuePurchase} className="mt-4 space-y-4">
@@ -421,9 +462,43 @@ export default function CoachSeatDrawer({
                                     id="station"
                                     name="station"
                                     defaultValue={defaultStation}
+                                    onChange={(event) => {
+                                        router.push(
+                                            makeUrl({ station: event.target.value })
+                                        );
+                                        router.refresh();
+                                    }}
+                                    required
                                     className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-xs text-slate-700 focus:border-emerald-700 focus:outline-none"
                                 >
-                                    {stations.map((station) => (
+                                    {stations.slice(0, -1).map((station) => (
+                                        <option key={station} value={station}>
+                                            {station}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div className="space-y-1.5">
+                                <label
+                                    htmlFor="destinationStation"
+                                    className="block text-xs font-bold text-slate-700"
+                                >
+                                    Destination Station <span className="text-rose-500">*</span>
+                                </label>
+                                <select
+                                    id="destinationStation"
+                                    name="destinationStation"
+                                    defaultValue={defaultDestinationStation}
+                                    onChange={(event) => {
+                                        router.push(
+                                            makeUrl({ toStation: event.target.value })
+                                        );
+                                        router.refresh();
+                                    }}
+                                    required
+                                    className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-xs text-slate-700 focus:border-emerald-700 focus:outline-none"
+                                >
+                                    {stations.slice(1).map((station) => (
                                         <option key={station} value={station}>
                                             {station}
                                         </option>
@@ -433,7 +508,7 @@ export default function CoachSeatDrawer({
 
                             <Button
                                 type="submit"
-                                disabled={validSelected.length === 0}
+                                disabled={validSelected.length === 0 || unitFare === null}
                                 className="h-10 w-full rounded-md bg-emerald-800 text-xs font-bold tracking-wider text-white uppercase hover:bg-emerald-900"
                             >
                                 CONTINUE PURCHASE

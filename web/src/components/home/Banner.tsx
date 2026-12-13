@@ -13,8 +13,18 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { fetchStationNames } from "@/lib/actions/train-api";
 
-export default function Banner() {
+export default async function Banner() {
+    let stations: string[] = [];
+    let stationLoadError = "";
+    try {
+        stations = await fetchStationNames();
+    } catch (error) {
+        stationLoadError =
+            error instanceof Error ? error.message : "Could not load station suggestions.";
+    }
+
     return (
         <section className="relative overflow-hidden bg-linear-to-br from-emerald-950 via-emerald-900 to-slate-900 text-white">
             <div className="pointer-events-none absolute inset-0 opacity-10">
@@ -83,6 +93,7 @@ export default function Banner() {
                                     id="from"
                                     name="from"
                                     type="text"
+                                    list="station-suggestions"
                                     placeholder="From station"
                                     className="h-11 border-slate-200 focus-visible:ring-emerald-600"
                                     required
@@ -102,6 +113,7 @@ export default function Banner() {
                                     id="to"
                                     name="to"
                                     type="text"
+                                    list="station-suggestions"
                                     placeholder="To station"
                                     className="h-11 border-slate-200 focus-visible:ring-emerald-600"
                                     required
@@ -151,7 +163,16 @@ export default function Banner() {
                                 </Button>
                             </div>
                         </form>
-
+                        <datalist id="station-suggestions">
+                            {stations.map((station) => (
+                                <option key={station} value={station} />
+                            ))}
+                        </datalist>
+                        {stationLoadError ? (
+                            <p role="alert" className="mt-3 text-xs text-rose-700">
+                                Station suggestions unavailable: {stationLoadError}
+                            </p>
+                        ) : null}
                     </CardContent>
                 </Card>
             </div>

@@ -49,6 +49,7 @@ const createBooking = async (req: Request, res: Response) => {
             seatClassCode,
             coachCode,
             boardingStation,
+            destinationStation,
             passengerName,
             passengerEmail,
             passengerPhone,
@@ -97,6 +98,9 @@ const createBooking = async (req: Request, res: Response) => {
             seatClassCode: String(seatClassCode),
             coachCode: String(coachCode),
             boardingStation: boardingStation ? String(boardingStation) : undefined,
+            destinationStation: destinationStation
+                ? String(destinationStation)
+                : undefined,
             passengerName: String(passengerName),
             passengerEmail: String(passengerEmail),
             passengerPhone: passengerPhone ? String(passengerPhone) : undefined,

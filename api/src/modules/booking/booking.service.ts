@@ -3,6 +3,7 @@ import { trainCollection } from "../train/train.model";
 import {
     findSeatAvailability,
     getTrainClassDefinitions,
+    getTrainSegmentFare,
     getTrainSeatAvailability,
 } from "../train/train.inventory";
 import {
@@ -80,6 +81,7 @@ const initiateBooking = async (payload: {
     seatClassCode: string;
     coachCode: string;
     boardingStation?: string;
+    destinationStation?: string;
     passengerName: string;
     passengerEmail: string;
     passengerPhone?: string;
@@ -152,13 +154,41 @@ const initiateBooking = async (payload: {
         throw new BookingServiceError("Selected seats exceed train capacity");
     }
     const boardingStation = payload.boardingStation?.trim();
-    if (
-        boardingStation &&
-        boardingStation.toLowerCase() !== train.origin.trim().toLowerCase() &&
-        boardingStation.toLowerCase() !== train.destination.trim().toLowerCase()
-    ) {
-        throw new BookingServiceError("Boarding station must be on the selected train route");
+    const destinationStation = payload.destinationStation?.trim();
+    const routePoints: {
+        station: string;
+        arrivalTime?: string;
+        departureTime?: string;
+    }[] = [
+        { station: train.origin, departureTime: train.departureTime },
+        ...(train.stops ?? []),
+        { station: train.destination, arrivalTime: train.arrivalTime },
+    ];
+    const boardingIndex = routePoints.findIndex(
+        (point) =>
+            point.station.trim().toLowerCase() ===
+            (boardingStation || train.origin).trim().toLowerCase()
+    );
+    const destinationIndex = routePoints.findIndex(
+        (point) =>
+            point.station.trim().toLowerCase() ===
+            (destinationStation || train.destination).trim().toLowerCase()
+    );
+    if (boardingIndex < 0 || destinationIndex <= boardingIndex) {
+        throw new BookingServiceError(
+            "Boarding and destination stations must follow the train route"
+        );
     }
+    const selectedBoardingStation = routePoints[boardingIndex];
+    const selectedDestinationStation = routePoints[destinationIndex];
+    const selectedDepartureTime =
+        selectedBoardingStation.departureTime ??
+        selectedBoardingStation.arrivalTime ??
+        train.departureTime;
+    const selectedArrivalTime =
+        selectedDestinationStation.arrivalTime ??
+        selectedDestinationStation.departureTime ??
+        train.arrivalTime;
 
     const currentAvailability = await getBookedSeatsByTrain(trainId, {
         date: journeyDate,
@@ -185,7 +215,17 @@ const initiateBooking = async (payload: {
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 10 * 60 * 1000);
     const bookingId = new ObjectId();
-    const unitFareMinor = Number(trainClass.fareAmount ?? train.fare?.amountMinor ?? 0);
+    const unitFareMinor = getTrainSegmentFare(
+        train,
+        trainClass,
+        selectedBoardingStation.station,
+        selectedDestinationStation.station
+    );
+    if (unitFareMinor === null) {
+        throw new BookingServiceError(
+            "Fare is not configured for this route segment. Please contact the administrator."
+        );
+    }
     if (!Number.isFinite(unitFareMinor) || unitFareMinor < 0) {
         throw new BookingServiceError("Train fare is invalid", 500);
     }
@@ -201,11 +241,13 @@ const initiateBooking = async (payload: {
         seatClassCode,
         coachCode,
         boardingStation: boardingStation || train.origin,
+        destinationStation: destinationStation || train.destination,
         trainName: train.name,
         trainNumber: train.number,
-        origin: train.origin,
-        destination: train.destination,
-        departureTime: train.departureTime,
+        origin: boardingStation || train.origin,
+        destination: destinationStation || train.destination,
+        departureTime: selectedDepartureTime,
+        arrivalTime: selectedArrivalTime,
         passengerName,
         passengerEmail,
         passengerPhone: payload.passengerPhone?.trim() || "",

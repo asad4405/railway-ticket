@@ -10,11 +10,13 @@ export interface Booking {
   seatClassCode?: string;
   coachCode?: string;
   boardingStation?: string;
+  destinationStation?: string;
   trainName: string;
   trainNumber: string;
   origin: string;
   destination: string;
   departureTime: string;
+  arrivalTime?: string;
   passengerName: string;
   passengerEmail: string;
   passengerPhone?: string;

@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import trainService from "./train.service";
-import type { TrainClass } from "./train.model";
+import type { TrainClass, TrainStop } from "./train.model";
 
 function isValidDate(value: string) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -8,7 +8,96 @@ function isValidDate(value: string) {
     return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-function isValidClasses(value: unknown): value is TrainClass[] {
+function clockMinutes(value: string) {
+    const match = value.trim().match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i);
+    if (!match) return null;
+
+    let hours = Number(match[1]);
+    const minutes = Number(match[2]);
+    const meridiem = match[3]?.toUpperCase();
+    if (minutes > 59 || hours > 23) return null;
+    if (meridiem) {
+        if (hours < 1 || hours > 12) return null;
+        hours = (hours % 12) + (meridiem === "PM" ? 12 : 0);
+    }
+
+    return hours * 60 + minutes;
+}
+
+function normalizeClock(value: string) {
+    const minutes = clockMinutes(value);
+    if (minutes === null) return value.trim();
+    return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(
+        minutes % 60
+    ).padStart(2, "0")}`;
+}
+
+function isValidStops(
+    value: unknown,
+    origin: string,
+    destination: string
+): value is TrainStop[] {
+    if (!Array.isArray(value)) return false;
+    const stations = new Set(
+        [origin, destination].map((station) => station.trim().toLowerCase())
+    );
+
+    for (const stop of value) {
+        if (
+            !stop ||
+            typeof stop.station !== "string" ||
+            !stop.station.trim() ||
+            typeof stop.arrivalTime !== "string" ||
+            typeof stop.departureTime !== "string" ||
+            clockMinutes(stop.arrivalTime) === null ||
+            clockMinutes(stop.departureTime) === null
+        ) {
+            return false;
+        }
+
+        const station = stop.station.trim().toLowerCase();
+        if (stations.has(station)) return false;
+        stations.add(station);
+    }
+
+    return true;
+}
+
+function isValidRouteSchedule(
+    stops: TrainStop[],
+    departureTime: string,
+    arrivalTime: string
+) {
+    let previousTime = clockMinutes(departureTime);
+    if (previousTime === null) return false;
+
+    for (const stop of stops) {
+        let stopArrival = clockMinutes(stop.arrivalTime);
+        let stopDeparture = clockMinutes(stop.departureTime);
+        if (stopArrival === null || stopDeparture === null) return false;
+        while (stopArrival < previousTime) stopArrival += 24 * 60;
+        while (stopDeparture < stopArrival) stopDeparture += 24 * 60;
+        previousTime = stopDeparture;
+    }
+
+    let terminalArrival = clockMinutes(arrivalTime);
+    if (terminalArrival === null) return false;
+    while (terminalArrival < previousTime) terminalArrival += 24 * 60;
+    return terminalArrival >= previousTime;
+}
+
+function storedStops(stops: TrainStop[]): TrainStop[] {
+    return stops.map((stop) => ({
+        station: stop.station.trim(),
+        arrivalTime: normalizeClock(stop.arrivalTime),
+        departureTime: normalizeClock(stop.departureTime),
+    }));
+}
+
+function isValidClasses(
+    value: unknown,
+    stops: TrainStop[] = []
+): value is TrainClass[] {
     if (!Array.isArray(value)) return false;
 
     const classCodes = new Set<string>();
@@ -28,6 +117,37 @@ function isValidClasses(value: unknown): value is TrainClass[] {
         const classCode = trainClass.code.trim().toUpperCase();
         if (classCodes.has(classCode)) return false;
         classCodes.add(classCode);
+
+        if (stops.length > 0) {
+            if (
+                !Array.isArray(trainClass.stopFares) ||
+                trainClass.stopFares.length !== stops.length
+            ) {
+                return false;
+            }
+
+            let previousFare = 0;
+            for (const [index, stopFare] of trainClass.stopFares.entries()) {
+                if (
+                    !stopFare ||
+                    typeof stopFare.station !== "string" ||
+                    stopFare.station.trim().toLowerCase() !==
+                        stops[index].station.trim().toLowerCase() ||
+                    typeof stopFare.fareAmount !== "number" ||
+                    !Number.isFinite(stopFare.fareAmount) ||
+                    stopFare.fareAmount < previousFare ||
+                    stopFare.fareAmount > trainClass.fareAmount
+                ) {
+                    return false;
+                }
+                previousFare = stopFare.fareAmount;
+            }
+        } else if (
+            trainClass.stopFares !== undefined &&
+            (!Array.isArray(trainClass.stopFares) || trainClass.stopFares.length > 0)
+        ) {
+            return false;
+        }
 
         const coachCodes = new Set<string>();
         for (const coach of trainClass.coaches) {
@@ -60,6 +180,14 @@ function storedClasses(classes: TrainClass[]): TrainClass[] {
     return classes.map((trainClass) => ({
         code: trainClass.code.trim().toUpperCase(),
         fareAmount: trainClass.fareAmount,
+        ...(trainClass.stopFares
+            ? {
+                  stopFares: trainClass.stopFares.map((stopFare) => ({
+                      station: stopFare.station.trim(),
+                      fareAmount: stopFare.fareAmount,
+                  })),
+              }
+            : {}),
         coaches: trainClass.coaches.map((coach) => ({
             code: coach.code.trim().toUpperCase(),
             seats: coach.seats.map((seat) => seat.trim().toUpperCase()),
@@ -113,6 +241,19 @@ const getAllTrains = async (req: Request, res: Response) => {
         res
             .status(500)
             .json({ success: false, message: "Failed to fetch trains", error });
+    }
+};
+
+const getStationNames = async (_req: Request, res: Response) => {
+    try {
+        const stations = await trainService.getStationNames();
+        res.status(200).json({ success: true, data: stations });
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: "Failed to fetch stations",
+            error,
+        });
     }
 };
 
@@ -176,6 +317,28 @@ const createTrain = async (req: Request, res: Response) => {
         }
 
         if (
+            clockMinutes(departureTime) === null ||
+            clockMinutes(arrivalTime) === null
+        ) {
+            res.status(400).json({
+                success: false,
+                message: "Departure and arrival times must be valid clock times",
+            });
+            return;
+        }
+        const stops = req.body.stops ?? [];
+        if (
+            !isValidStops(stops, origin, destination) ||
+            !isValidRouteSchedule(stops, departureTime, arrivalTime)
+        ) {
+            res.status(400).json({
+                success: false,
+                message: "Route stops and their arrival/departure times are invalid",
+            });
+            return;
+        }
+
+        if (
             fare !== undefined &&
             (!fare || typeof fare !== "object" || Array.isArray(fare))
         ) {
@@ -194,8 +357,15 @@ const createTrain = async (req: Request, res: Response) => {
             });
             return;
         }
-        if (req.body.classes !== undefined && !isValidClasses(req.body.classes)) {
-            res.status(400).json({ success: false, message: "Invalid train classes" });
+        if (
+            req.body.classes !== undefined &&
+            !isValidClasses(req.body.classes, stops)
+        ) {
+            res.status(400).json({
+                success: false,
+                message:
+                    "Invalid train classes or stop fares. Configure one cumulative fare per intermediate station, in route order, not exceeding the full-route fare.",
+            });
             return;
         }
         if (
@@ -214,8 +384,9 @@ const createTrain = async (req: Request, res: Response) => {
             number,
             origin,
             destination,
-            departureTime,
-            arrivalTime,
+            departureTime: normalizeClock(departureTime),
+            arrivalTime: normalizeClock(arrivalTime),
+            stops: storedStops(stops),
             fare,
             capacity,
             classes:
@@ -244,6 +415,11 @@ const updateTrain = async (req: Request, res: Response) => {
         }
 
         const id = String(req.params.id);
+        const existing = await trainService.getSingleTrain(id);
+        if (!existing) {
+            res.status(404).json({ success: false, message: "Train not found or invalid ID" });
+            return;
+        }
         for (const field of [
             "name",
             "number",
@@ -262,6 +438,43 @@ const updateTrain = async (req: Request, res: Response) => {
                 });
                 return;
             }
+        }
+        const origin =
+            typeof req.body.origin === "string" ? req.body.origin : existing.origin;
+        const destination =
+            typeof req.body.destination === "string"
+                ? req.body.destination
+                : existing.destination;
+        const departureTime =
+            typeof req.body.departureTime === "string"
+                ? req.body.departureTime
+                : existing.departureTime;
+        const arrivalTime =
+            typeof req.body.arrivalTime === "string"
+                ? req.body.arrivalTime
+                : existing.arrivalTime;
+        const stops = req.body.stops ?? existing.stops ?? [];
+        if (
+            !isValidStops(stops, origin, destination) ||
+            !isValidRouteSchedule(stops, departureTime, arrivalTime)
+        ) {
+            res.status(400).json({
+                success: false,
+                message: "Route stops and their arrival/departure times are invalid",
+            });
+            return;
+        }
+        if (
+            req.body.stops !== undefined &&
+            req.body.classes === undefined &&
+            !isValidClasses(existing.classes ?? [], stops)
+        ) {
+            res.status(400).json({
+                success: false,
+                message:
+                    "Updating intermediate stations requires updating cumulative stop fares for every train class.",
+            });
+            return;
         }
         if (
             req.body.fare !== undefined &&
@@ -288,8 +501,15 @@ const updateTrain = async (req: Request, res: Response) => {
             res.status(400).json({ success: false, message: "Fare must be a non-negative amount" });
             return;
         }
-        if (req.body.classes !== undefined && !isValidClasses(req.body.classes)) {
-            res.status(400).json({ success: false, message: "Invalid train classes" });
+        if (
+            req.body.classes !== undefined &&
+            !isValidClasses(req.body.classes, stops)
+        ) {
+            res.status(400).json({
+                success: false,
+                message:
+                    "Invalid train classes or stop fares. Configure one cumulative fare per intermediate station, in route order, not exceeding the full-route fare.",
+            });
             return;
         }
         if (Array.isArray(req.body.classes)) {
@@ -314,6 +534,13 @@ const updateTrain = async (req: Request, res: Response) => {
 
         const updatePayload = {
             ...req.body,
+            ...(req.body.departureTime !== undefined
+                ? { departureTime: normalizeClock(departureTime) }
+                : {}),
+            ...(req.body.arrivalTime !== undefined
+                ? { arrivalTime: normalizeClock(arrivalTime) }
+                : {}),
+            ...(req.body.stops !== undefined ? { stops: storedStops(stops) } : {}),
             ...(req.body.classes === undefined
                 ? {}
                 : { classes: storedClasses(req.body.classes) }),
@@ -361,6 +588,7 @@ const deleteTrain = async (req: Request, res: Response) => {
 
 export default {
     getAllTrains,
+    getStationNames,
     getTrainById,
     createTrain,
     updateTrain,

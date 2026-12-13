@@ -47,6 +47,22 @@ export async function fetchTrains(params?: {
     return Array.isArray(json) ? json : (json.data ?? []);
 }
 
+export async function fetchStationNames(): Promise<string[]> {
+    const res = await fetch(`${API_BASE}/trains/stations`, {
+        cache: "no-store",
+    });
+
+    if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(
+            data?.message || `Failed to fetch stations (HTTP ${res.status})`
+        );
+    }
+
+    const json = await res.json();
+    return Array.isArray(json) ? json : (json.data ?? []);
+}
+
 export async function createTrainApi(input: TrainFormInput, role?: UserRole) {
     const res = await fetch(`${API_BASE}/trains`, {
         method: "POST",
@@ -63,6 +79,7 @@ export async function createTrainApi(input: TrainFormInput, role?: UserRole) {
                 currency: "BDT",
             },
             capacity: Number(input.capacity),
+            stops: input.stops,
             ...(input.classes ? { classes: input.classes } : {}),
         }),
     });
@@ -96,6 +113,7 @@ export async function updateTrainApi(
                 currency: "BDT",
             },
             capacity: Number(input.capacity),
+            stops: input.stops,
             ...(input.classes ? { classes: input.classes } : {}),
         }),
     });

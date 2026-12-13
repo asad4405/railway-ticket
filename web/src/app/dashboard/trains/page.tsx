@@ -106,7 +106,12 @@ export default async function DashboardTrainsPage({
                             </Alert>
                         ) : null}
 
-                        {showForm ? <TrainFormBox editingTrain={editingTrain} /> : null}
+                        {showForm ? (
+                            <TrainFormBox
+                                key={editingTrain?._id ?? "new"}
+                                editingTrain={editingTrain}
+                            />
+                        ) : null}
 
                         <Card>
                             <CardContent className="pt-5">
@@ -186,7 +191,13 @@ export default async function DashboardTrainsPage({
                                                             {train.name}
                                                         </TableCell>
                                                         <TableCell>
-                                                            {train.origin} → {train.destination}
+                                                            {[
+                                                                train.origin,
+                                                                ...(train.stops ?? []).map(
+                                                                    (stop) => stop.station
+                                                                ),
+                                                                train.destination,
+                                                            ].join(" → ")}
                                                         </TableCell>
                                                         <TableCell className="text-xs text-muted-foreground">
                                                             {train.departureTime} - {train.arrivalTime}

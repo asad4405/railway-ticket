@@ -8,10 +8,12 @@ export interface BookingItem {
     origin: string;
     destination: string;
     departureTime: string;
+    arrivalTime?: string;
     journeyDate?: string;
     seatClassCode?: string;
     coachCode?: string;
     boardingStation?: string;
+    destinationStation?: string;
     passengerName: string;
     passengerEmail: string;
     passengerPhone?: string;
@@ -40,6 +42,7 @@ export interface CreateBookingInput {
     seatClassCode: string;
     coachCode: string;
     boardingStation?: string;
+    destinationStation?: string;
     passengerName: string;
     passengerEmail: string;
     passengerPhone?: string;
