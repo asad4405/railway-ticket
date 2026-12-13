@@ -1,8 +1,8 @@
-import { ObjectId } from "mongodb";
-import { db } from "../../config/db.ts";
+import { ObjectId, OptionalId } from "mongodb";
+import { db } from "../../config/db";
 
 export interface Train {
-  _id: string;
+  _id?: ObjectId | string;
   name: string;
   number: string;
   origin: string;
@@ -11,13 +11,13 @@ export interface Train {
   arrivalTime: string;
   timezone: "Asia/Dhaka";
   fare: {
-    amountMinor: number;
+    amountMinor: number; 
     currency: "BDT";
   };
-  capacity: 100;
-  confirmedCount: number;
+  capacity: number; 
+  confirmedCount: number; 
   createdAt: string;
   updatedAt: string;
 }
 
-export const trainCollection = db.collection<Train>('trains');
+export const trainCollection = db.collection<OptionalId<Train>>("trains");
