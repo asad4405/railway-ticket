@@ -6,6 +6,10 @@ export type BookingStatus = "pending_payment" | "confirmed" | "cancelled";
 export interface Booking {
   _id?: ObjectId | string;
   trainId: ObjectId | string;
+  journeyDate?: string;
+  seatClassCode?: string;
+  coachCode?: string;
+  boardingStation?: string;
   trainName: string;
   trainNumber: string;
   origin: string;
@@ -26,4 +30,16 @@ export interface Booking {
   updatedAt: string;
 }
 
+export interface SeatLock {
+  _id?: ObjectId;
+  trainId: ObjectId | string;
+  journeyDate: string;
+  seatClassCode: string;
+  coachCode: string;
+  seatCode: string;
+  bookingId: ObjectId;
+  expiresAt: Date;
+}
+
 export const bookingCollection = db.collection<OptionalId<Booking>>("bookings");
+export const seatLockCollection = db.collection<OptionalId<SeatLock>>("seatLocks");

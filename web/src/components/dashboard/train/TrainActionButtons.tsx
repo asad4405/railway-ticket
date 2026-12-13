@@ -14,25 +14,35 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
+import { useSession } from "@/lib/auth-client";
 import { deleteTrainApi } from "@/lib/actions/train-api";
+import type { UserRole } from "@/types/user";
 
 export default function TrainActionButtons({ trainId }: { trainId: string }) {
     const router = useRouter();
+    const { data: session } = useSession();
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
+    const [deleteError, setDeleteError] = useState<string | null>(null);
+    const rawRole = session?.user?.role;
+    const userRole: UserRole | undefined =
+        rawRole === "admin" || rawRole === "controller" || rawRole === "passenger"
+            ? rawRole
+            : undefined;
 
     async function handleDelete() {
         setIsDeleting(true);
         try {
-            await deleteTrainApi(trainId);
+            await deleteTrainApi(trainId, userRole);
             router.push("/dashboard/trains?status=deleted");
             router.refresh();
-        } catch {
-            router.push("/dashboard/trains?error=delete_failed");
-            router.refresh();
+            setDeleteDialogOpen(false);
+        } catch (error) {
+            setDeleteError(
+                error instanceof Error ? error.message : "Could not delete train."
+            );
         } finally {
             setIsDeleting(false);
-            setDeleteDialogOpen(false);
         }
     }
 
@@ -58,7 +68,10 @@ export default function TrainActionButtons({ trainId }: { trainId: string }) {
                     type="button"
                     size="sm"
                     variant="destructive"
-                    onClick={() => setDeleteDialogOpen(true)}
+                    onClick={() => {
+                        setDeleteError(null);
+                        setDeleteDialogOpen(true);
+                    }}
                     className="gap-1"
                 >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -71,6 +84,11 @@ export default function TrainActionButtons({ trainId }: { trainId: string }) {
                             This action cannot be undone. Are you sure you want to delete
                             this train?
                         </DialogDescription>
+                        {deleteError ? (
+                            <p role="alert" className="text-sm text-destructive">
+                                {deleteError}
+                            </p>
+                        ) : null}
                     </DialogHeader>
                     <DialogFooter>
                         <DialogClose

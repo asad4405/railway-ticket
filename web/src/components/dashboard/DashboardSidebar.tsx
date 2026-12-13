@@ -6,12 +6,8 @@ import {
     LayoutDashboard,
     Train,
     Ticket,
-    Users,
-    CalendarClock,
     QrCode,
-    UserCheck,
     LogOut,
-    ShieldCheck,
     PanelLeft,
 } from "lucide-react";
 import { signOut, useSession } from "@/lib/auth-client";
@@ -29,6 +25,8 @@ import {
 import { cn } from "@/lib/utils";
 import type { UserRole } from "@/types/user";
 
+export type DashboardRole = UserRole;
+
 const roleMenus: Record<
     UserRole,
     { name: string; href: string; icon: React.ComponentType<{ className?: string }> }[]
@@ -36,21 +34,16 @@ const roleMenus: Record<
     admin: [
         { name: "Overview", href: "/dashboard", icon: LayoutDashboard },
         { name: "Manage Trains", href: "/dashboard/trains", icon: Train },
-        { name: "Schedules & Routes", href: "/dashboard/schedules", icon: CalendarClock },
-        { name: "All Bookings", href: "/dashboard/bookings", icon: Ticket },
-        { name: "Users & Roles", href: "/dashboard/users", icon: Users },
+        { name: "All Bookings", href: "/dashboard/bookings?role=admin", icon: Ticket },
     ],
     controller: [
         { name: "Overview", href: "/dashboard", icon: LayoutDashboard },
         { name: "Verify PNR Ticket", href: "/dashboard/verify", icon: QrCode },
-        { name: "Assigned Trains", href: "/dashboard/assigned-trains", icon: Train },
-        { name: "Passenger Check-In", href: "/dashboard/check-in", icon: UserCheck },
     ],
     passenger: [
         { name: "Overview", href: "/dashboard", icon: LayoutDashboard },
-        { name: "Book Ticket", href: "/schedules", icon: Train },
+        { name: "Book Ticket", href: "/trains/search", icon: Train },
         { name: "My Bookings", href: "/dashboard/my-bookings", icon: Ticket },
-        { name: "Profile Settings", href: "/profile", icon: ShieldCheck },
     ],
 };
 
@@ -67,7 +60,14 @@ function SidebarBody({
     pathname: string;
     onLogout: () => void;
 }) {
-    const links = roleMenus[role] ?? roleMenus.passenger;
+    const links = (roleMenus[role] ?? roleMenus.passenger).map((item) =>
+        item.href === "/dashboard/my-bookings" && email
+            ? {
+                  ...item,
+                  href: `/dashboard/my-bookings?email=${encodeURIComponent(email)}`,
+              }
+            : item
+    );
     const initials = (name || email || "U").slice(0, 2).toUpperCase();
 
     return (
@@ -97,7 +97,7 @@ function SidebarBody({
                 <nav className="space-y-1">
                     {links.map((item) => {
                         const Icon = item.icon;
-                        const isActive = pathname === item.href;
+                        const isActive = pathname === item.href.split("?")[0];
 
                         return (
                             <Link

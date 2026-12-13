@@ -7,8 +7,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import CoachSeatDrawer from "@/components/train/search/CoachSeatDrawer";
 import TrainResultCard from "@/components/train/search/TrainResultCard";
-import { fetchBookedSeats } from "@/lib/actions/booking-api";
+import { fetchSeatAvailability } from "@/lib/actions/booking-api";
 import { fetchTrains } from "@/lib/actions/train-api";
+import type { SeatAvailability } from "@/types/booking";
+import type { TrainItem } from "@/types/train";
 
 export default async function TrainSearchPage({
     searchParams,
@@ -32,9 +34,9 @@ export default async function TrainSearchPage({
     const from = params.from?.trim() ?? "";
     const to = params.to?.trim() ?? "";
     const date = params.date?.trim() ?? "";
-    const seatClass = params.seatClass?.trim() || "SNIGDHA";
+    const seatClass = params.seatClass?.trim() ?? "";
     const targetTrainId = params.trainId?.trim() ?? "";
-    const coach = params.coach?.trim() || "CHA";
+    const coach = params.coach?.trim() ?? "";
     const boardingStation = params.station?.trim() ?? "";
     const isOpen = params.open === "1";
 
@@ -43,19 +45,40 @@ export default async function TrainSearchPage({
         .map((s) => s.trim().toUpperCase())
         .filter(Boolean);
 
-    const trains = await fetchTrains({
-        origin: from,
-        destination: to,
-    });
+    let trains: TrainItem[] = [];
+    let loadError = "";
+    try {
+        trains = await fetchTrains({
+            origin: from,
+            destination: to,
+            date,
+            seatClass,
+        });
+    } catch (error) {
+        loadError =
+            error instanceof Error ? error.message : "Could not load train schedules.";
+    }
 
     const activeDrawerTrain =
         isOpen && targetTrainId
             ? (trains.find((t) => t._id === targetTrainId) ?? null)
             : null;
 
-    const bookedSeats = activeDrawerTrain
-        ? await fetchBookedSeats(activeDrawerTrain._id)
-        : [];
+    let seatAvailability: SeatAvailability[] = [];
+    let seatAvailabilityError = "";
+    if (activeDrawerTrain) {
+        try {
+            seatAvailability = await fetchSeatAvailability(activeDrawerTrain._id, {
+                date,
+                seatClass,
+                coach,
+            });
+        } catch (error) {
+            seatAvailabilityError =
+                error instanceof Error ? error.message : "Could not load seat availability.";
+            loadError = seatAvailabilityError;
+        }
+    }
 
     return (
         <div className="min-h-[calc(100vh-4rem)] bg-slate-50/70">
@@ -86,12 +109,18 @@ export default async function TrainSearchPage({
                     </Alert>
                 ) : null}
 
-                {params.error === "lock_failed" ? (
+                {params.error ? (
                     <Alert variant="destructive">
                         <AlertTitle>Could Not Lock Seats</AlertTitle>
                         <AlertDescription>
-                            Selected seats may already be taken. Please pick available seats.
+                            {params.error}
                         </AlertDescription>
+                    </Alert>
+                ) : null}
+                {loadError ? (
+                    <Alert variant="destructive">
+                        <AlertTitle>Could not load live data</AlertTitle>
+                        <AlertDescription>{loadError}</AlertDescription>
                     </Alert>
                 ) : null}
 
@@ -101,7 +130,7 @@ export default async function TrainSearchPage({
                         <form
                             action="/trains/search"
                             method="GET"
-                            className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-end"
+                            className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5 lg:items-end"
                         >
                             <div className="space-y-1.5">
                                 <Label htmlFor="from">From Station</Label>
@@ -125,7 +154,23 @@ export default async function TrainSearchPage({
 
                             <div className="space-y-1.5">
                                 <Label htmlFor="date">Journey Date</Label>
-                                <Input id="date" name="date" type="date" defaultValue={date} />
+                                <Input
+                                    id="date"
+                                    name="date"
+                                    type="date"
+                                    defaultValue={date}
+                                    required
+                                />
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <Label htmlFor="seatClass">Class (optional)</Label>
+                                <Input
+                                    id="seatClass"
+                                    name="seatClass"
+                                    defaultValue={seatClass}
+                                    placeholder="Any class"
+                                />
                             </div>
 
                             <Button
@@ -140,13 +185,13 @@ export default async function TrainSearchPage({
                 </Card>
 
                 {/* Train Cards + Expandable Coach & Seat Matrix */}
-                {trains.length === 0 ? (
+                {trains.length === 0 && !loadError ? (
                     <Card>
                         <CardContent className="py-10 text-center text-sm text-slate-500">
                             No trains found for this search.
                         </CardContent>
                     </Card>
-                ) : (
+                ) : trains.length > 0 ? (
                     <div className="space-y-5">
                         {trains.map((train) => {
                             const isTrainExpanded = activeDrawerTrain?._id === train._id;
@@ -163,23 +208,32 @@ export default async function TrainSearchPage({
                                     />
 
                                     {isTrainExpanded ? (
-                                        <CoachSeatDrawer
-                                            train={train}
-                                            bookedSeats={bookedSeats}
-                                            selectedSeats={selectedSeats}
-                                            selectedClass={seatClass}
-                                            selectedCoach={coach}
-                                            boardingStation={boardingStation}
-                                            from={from}
-                                            to={to}
-                                            date={date}
-                                        />
+                                        seatAvailabilityError ? (
+                                            <Alert variant="destructive" className="mt-4">
+                                                <AlertTitle>Seat availability unavailable</AlertTitle>
+                                                <AlertDescription>
+                                                    {seatAvailabilityError}
+                                                </AlertDescription>
+                                            </Alert>
+                                        ) : (
+                                            <CoachSeatDrawer
+                                                train={train}
+                                                selectedSeats={selectedSeats}
+                                                seatAvailability={seatAvailability}
+                                                selectedClass={seatClass}
+                                                selectedCoach={coach}
+                                                boardingStation={boardingStation}
+                                                from={from}
+                                                to={to}
+                                                date={date}
+                                            />
+                                        )
                                     ) : null}
                                 </div>
                             );
                         })}
                     </div>
-                )}
+                ) : null}
             </div>
         </div>
     );

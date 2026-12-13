@@ -1,4 +1,3 @@
-import Link from "next/link";
 import {
     Train,
     MapPin,
@@ -9,19 +8,11 @@ import {
     Clock,
     TicketCheck,
 } from "lucide-react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/components/ui/select";
 
 export default function Banner() {
     return (
@@ -92,8 +83,7 @@ export default function Banner() {
                                     id="from"
                                     name="from"
                                     type="text"
-                                    placeholder="e.g. Dhaka"
-                                    defaultValue="Dhaka"
+                                    placeholder="From station"
                                     className="h-11 border-slate-200 focus-visible:ring-emerald-600"
                                     required
                                 />
@@ -112,8 +102,7 @@ export default function Banner() {
                                     id="to"
                                     name="to"
                                     type="text"
-                                    placeholder="e.g. Chattogram"
-                                    defaultValue="Chattogram"
+                                    placeholder="To station"
                                     className="h-11 border-slate-200 focus-visible:ring-emerald-600"
                                     required
                                 />
@@ -132,6 +121,7 @@ export default function Banner() {
                                     id="date"
                                     name="date"
                                     type="date"
+                                    required
                                     className="h-11 border-slate-200 focus-visible:ring-emerald-600"
                                 />
                             </div>
@@ -142,18 +132,12 @@ export default function Banner() {
                                     <Armchair className="h-3.5 w-3.5 text-emerald-600" />
                                     Choose Class
                                 </Label>
-                                <Select name="seatClass" defaultValue="S_CHAIR">
-                                    <SelectTrigger className="h-11 w-full border-slate-200 focus:ring-emerald-600">
-                                        <SelectValue placeholder="Select Class" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="AC_B">AC Berth (AC_B)</SelectItem>
-                                        <SelectItem value="AC_S">AC Seat (AC_S)</SelectItem>
-                                        <SelectItem value="SNIGDHA">Snigdha</SelectItem>
-                                        <SelectItem value="F_BERTH">First Berth (F_BERTH)</SelectItem>
-                                        <SelectItem value="S_CHAIR">Shovan Chair (S_CHAIR)</SelectItem>
-                                    </SelectContent>
-                                </Select>
+                                <Input
+                                    id="seatClass"
+                                    name="seatClass"
+                                    placeholder="Optional class code"
+                                    className="h-11 border-slate-200 focus-visible:ring-emerald-600"
+                                />
                             </div>
 
                             {/* Submit Button */}
@@ -168,31 +152,6 @@ export default function Banner() {
                             </div>
                         </form>
 
-                        <Separator className="my-4" />
-
-                        {/* Popular Routes Quick Links */}
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                            <span className="font-medium text-slate-700">Popular Routes:</span>
-                            {[
-                                { from: "Dhaka", to: "Chattogram" },
-                                { from: "Dhaka", to: "Sylhet" },
-                                { from: "Dhaka", to: "Rajshahi" },
-                                { from: "Dhaka", to: "Khulna" },
-                            ].map((route) => (
-                                <Link
-                                    key={`${route.from}-${route.to}`}
-                                    href={`/trains/search?from=${route.from}&to=${route.to}`}
-                                    className={buttonVariants({
-                                        variant: "secondary",
-                                        size: "sm",
-                                        className:
-                                            "h-7 rounded-full px-3 text-xs font-normal text-slate-700 hover:bg-emerald-50 hover:text-emerald-700",
-                                    })}
-                                >
-                                    {route.from} → {route.to}
-                                </Link>
-                            ))}
-                        </div>
                     </CardContent>
                 </Card>
             </div>

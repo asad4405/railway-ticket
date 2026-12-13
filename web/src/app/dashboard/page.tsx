@@ -76,7 +76,11 @@ export default function DashboardPage() {
                         {role === "admin" && <AdminDashboard name={displayName} />}
                         {role === "controller" && <ControllerDashboard name={displayName} />}
                         {role === "passenger" && (
-                            <PassengerDashboard name={displayName} phone={phone} />
+                            <PassengerDashboard
+                                name={displayName}
+                                email={user.email}
+                                phone={phone}
+                            />
                         )}
                     </main>
                 </div>

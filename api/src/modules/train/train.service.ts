@@ -1,9 +1,12 @@
 import { Train, trainCollection } from './train.model';
 import { ObjectId } from "mongodb";
+import { getTrainInventory } from "./train.inventory";
 
 interface TrainFilter {
     origin?: string;
     destination?: string;
+    date?: string;
+    seatClass?: string;
 }
 
 const trainIdFilter = (id: string) => ({
@@ -13,21 +16,48 @@ const trainIdFilter = (id: string) => ({
     ],
 });
 
+const exactStationPattern = (value: string) =>
+    new RegExp(
+        `^${value.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
+        "i"
+    );
+
 const loadTrainDatas = async (filter: TrainFilter = {}) => {
     const query: Record<string, unknown> = {};
 
     if (filter.origin) {
-        query.origin = { $regex: new RegExp(`^${filter.origin.trim()}$`, "i") };
+        query.origin = { $regex: exactStationPattern(filter.origin) };
     }
     if (filter.destination) {
-        query.destination = { $regex: new RegExp(`^${filter.destination.trim()}$`, "i") };
+        query.destination = { $regex: exactStationPattern(filter.destination) };
     }
 
-    return trainCollection.find(query).sort({ createdAt: -1 }).toArray();
+    const trains = await trainCollection.find(query).sort({ createdAt: -1 }).toArray();
+    const withInventory = await Promise.all(
+        trains.map(async (train) => ({
+            ...train,
+            ...(await getTrainInventory(train, filter.date)),
+        }))
+    );
+
+    return filter.seatClass
+        ? withInventory.filter((train) =>
+              train.classes.some(
+                  (trainClass) =>
+                      trainClass.code === filter.seatClass?.trim().toUpperCase()
+              )
+          )
+        : withInventory;
 };
 
-const getSingleTrain = async (id: string) => {
-    return trainCollection.findOne(trainIdFilter(id));
+const getSingleTrain = async (id: string, date?: string) => {
+    const train = await trainCollection.findOne(trainIdFilter(id));
+    if (!train) return null;
+
+    return {
+        ...train,
+        ...(await getTrainInventory(train, date)),
+    };
 };
 
 const createTrain = async (payload: Partial<Train>) => {
@@ -45,7 +75,8 @@ const createTrain = async (payload: Partial<Train>) => {
             amountMinor: Number(payload.fare?.amountMinor ?? 0),
             currency: "BDT",
         },
-        capacity: Number(payload.capacity ?? 100),
+        ...(payload.classes ? { classes: payload.classes } : {}),
+        capacity: Number(payload.capacity),
         confirmedCount: 0,
         createdAt: now,
         updatedAt: now,
@@ -67,6 +98,7 @@ const updateTrain = async (id: string, payload: Partial<Train>) => {
     if (payload.departureTime) updateFields.departureTime = String(payload.departureTime).trim();
     if (payload.arrivalTime) updateFields.arrivalTime = String(payload.arrivalTime).trim();
     if (payload.capacity !== undefined) updateFields.capacity = Number(payload.capacity);
+    if (payload.classes !== undefined) updateFields.classes = payload.classes;
     if (payload.fare?.amountMinor !== undefined) {
         updateFields.fare = {
             amountMinor: Number(payload.fare.amountMinor),

@@ -1,101 +1,261 @@
-import { ObjectId } from "mongodb";
+import { MongoServerError, ObjectId } from "mongodb";
 import { trainCollection } from "../train/train.model";
-import { Booking, bookingCollection } from "./booking.model";
+import {
+    findSeatAvailability,
+    getTrainClassDefinitions,
+    getTrainSeatAvailability,
+} from "../train/train.inventory";
+import {
+    bookingCollection,
+    seatLockCollection,
+    type Booking,
+} from "./booking.model";
 
-const getBookedSeatsByTrain = async (trainId: string) => {
-    if (!ObjectId.isValid(trainId)) {
-        throw new Error("Invalid train ID");
+export class BookingServiceError extends Error {
+    constructor(
+        message: string,
+        public readonly statusCode: number = 400
+    ) {
+        super(message);
+        this.name = "BookingServiceError";
     }
+}
 
-    const nowIso = new Date().toISOString();
+let seatLockIndexes: Promise<void> | undefined;
 
-    const activeBookings = await bookingCollection
-        .find({
-            trainId: new ObjectId(trainId),
-            $or: [
-                { status: "confirmed" },
-                { status: "pending_payment", expiresAt: { $gt: nowIso } },
-            ],
-        })
-        .toArray();
+function ensureSeatLockIndexes() {
+    seatLockIndexes ??= Promise.all([
+        seatLockCollection.createIndex(
+            {
+                trainId: 1,
+                journeyDate: 1,
+                coachCode: 1,
+                seatCode: 1,
+            },
+            { unique: true, name: "unique_physical_train_seat_per_date" }
+        ),
+        seatLockCollection.createIndex(
+            { expiresAt: 1 },
+            { expireAfterSeconds: 0, name: "expire_seat_locks" }
+        ),
+    ])
+        .then(() => undefined)
+        .catch((error: unknown) => {
+            seatLockIndexes = undefined;
+            throw error;
+        });
 
-    const bookedSeats = new Set<string>();
-    for (const booking of activeBookings) {
-        for (const seat of booking.seats || []) {
-            bookedSeats.add(String(seat).trim().toUpperCase());
-        }
-    }
+    return seatLockIndexes;
+}
 
-    return Array.from(bookedSeats);
+function trainIdFilter(trainId: string) {
+    const ids: (string | ObjectId)[] = [trainId];
+    if (ObjectId.isValid(trainId)) ids.push(new ObjectId(trainId));
+    return { _id: { $in: ids } };
+}
+
+function isValidJourneyDate(date: string) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+    const parsed = new Date(`${date}T00:00:00.000Z`);
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
+}
+
+const getBookedSeatsByTrain = async (
+    trainId: string,
+    options: { date?: string; seatClassCode?: string; coachCode?: string } = {}
+) => {
+    return getTrainSeatAvailability(trainId, options.date).then((seats) =>
+        seats.filter(
+            (seat) =>
+                (!options.coachCode ||
+                    !seat.coachCode ||
+                    seat.coachCode === options.coachCode.toUpperCase())
+        )
+    );
 };
 
 const initiateBooking = async (payload: {
     trainId: string;
+    journeyDate: string;
+    seatClassCode: string;
+    coachCode: string;
+    boardingStation?: string;
     passengerName: string;
     passengerEmail: string;
     passengerPhone?: string;
     seats: string[];
 }) => {
-    if (!ObjectId.isValid(payload.trainId)) {
-        throw new Error("Invalid train ID");
+    const trainId = payload.trainId.trim();
+    const journeyDate = payload.journeyDate.trim();
+    const seatClassCode = payload.seatClassCode.trim().toUpperCase();
+    const coachCode = payload.coachCode.trim().toUpperCase();
+    const passengerName = payload.passengerName.trim();
+    const passengerEmail = payload.passengerEmail.trim().toLowerCase();
+
+    if (!trainId) {
+        throw new BookingServiceError("Invalid train ID");
+    }
+    if (!isValidJourneyDate(journeyDate)) {
+        throw new BookingServiceError("A valid journey date is required");
+    }
+    if (!seatClassCode || !coachCode) {
+        throw new BookingServiceError("A seat class and coach are required");
+    }
+    if (!passengerName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(passengerEmail)) {
+        throw new BookingServiceError("A passenger name and valid email are required");
+    }
+    if (!Array.isArray(payload.seats) || payload.seats.length === 0) {
+        throw new BookingServiceError("Please select at least one seat");
     }
 
-    const cleanSeats = Array.from(
-        new Set((payload.seats || []).map((s) => String(s).trim().toUpperCase()))
-    ).filter(Boolean);
-
-    if (cleanSeats.length === 0) {
-        throw new Error("Please select at least one seat");
+    const seats = payload.seats.map((seat) => String(seat).trim().toUpperCase());
+    if (seats.some((seat) => !seat) || new Set(seats).size !== seats.length) {
+        throw new BookingServiceError("Selected seats must be valid and unique");
     }
 
-    const train = await trainCollection.findOne({
-        _id: new ObjectId(payload.trainId),
+    const train = await trainCollection.findOne(trainIdFilter(trainId));
+    if (!train) throw new BookingServiceError("Train not found", 404);
+
+    const trainCapacity = Number(train.capacity);
+    if (!Number.isInteger(trainCapacity) || trainCapacity < 1) {
+        throw new BookingServiceError("Train capacity is invalid", 500);
+    }
+
+    const trainClasses = getTrainClassDefinitions(train);
+    const physicalSeatCount = new Set(
+        trainClasses.flatMap((item) =>
+            item.coaches.flatMap((itemCoach) =>
+                itemCoach.seats.map(
+                    (seat) => `${itemCoach.code.toUpperCase()}:${seat.toUpperCase()}`
+                )
+            )
+        )
+    ).size;
+    if (physicalSeatCount > trainCapacity) {
+        throw new BookingServiceError(
+            "Train seat inventory exceeds its configured capacity",
+            409
+        );
+    }
+
+    const trainClass = trainClasses.find((item) => item.code === seatClassCode);
+    if (!trainClass) throw new BookingServiceError("Selected class does not exist");
+
+    const coach = trainClass.coaches.find((item) => item.code === coachCode);
+    if (!coach) throw new BookingServiceError("Selected coach does not exist");
+
+    if (seats.some((seat) => !coach.seats.includes(seat))) {
+        throw new BookingServiceError("One or more selected seats do not exist in this coach");
+    }
+
+    if (seats.length > trainCapacity) {
+        throw new BookingServiceError("Selected seats exceed train capacity");
+    }
+    const boardingStation = payload.boardingStation?.trim();
+    if (
+        boardingStation &&
+        boardingStation.toLowerCase() !== train.origin.trim().toLowerCase() &&
+        boardingStation.toLowerCase() !== train.destination.trim().toLowerCase()
+    ) {
+        throw new BookingServiceError("Boarding station must be on the selected train route");
+    }
+
+    const currentAvailability = await getBookedSeatsByTrain(trainId, {
+        date: journeyDate,
+        coachCode,
     });
-
-    if (!train) {
-        throw new Error("Train not found");
-    }
-
-    if (cleanSeats.length > (train.capacity ?? 100)) {
-        throw new Error("Selected seats exceed train capacity");
-    }
-
-    const alreadyTaken = await getBookedSeatsByTrain(payload.trainId);
-    const conflict = cleanSeats.find((seat) => alreadyTaken.includes(seat));
-
+    const conflict = seats.find(
+        (seat) =>
+            findSeatAvailability(
+                currentAvailability,
+                seat,
+                coachCode
+            ) !== null
+    );
     if (conflict) {
-        throw new Error(`Seat ${conflict} is already booked or locked`);
+        throw new BookingServiceError(
+            `Seat ${conflict} is already booked or locked`,
+            409
+        );
     }
 
+    await ensureSeatLockIndexes();
+    const trainDatabaseId =
+        train._id ?? (ObjectId.isValid(trainId) ? new ObjectId(trainId) : trainId);
     const now = new Date();
-    const expiresAt = new Date(now.getTime() + 10 * 60 * 1000).toISOString();
-    const unitFareMinor = Number(train.fare?.amountMinor ?? 0);
-    const totalAmountMinor = unitFareMinor * cleanSeats.length;
-    const tranId = `TXN-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const expiresAt = new Date(now.getTime() + 10 * 60 * 1000);
+    const bookingId = new ObjectId();
+    const unitFareMinor = Number(trainClass.fareAmount ?? train.fare?.amountMinor ?? 0);
+    if (!Number.isFinite(unitFareMinor) || unitFareMinor < 0) {
+        throw new BookingServiceError("Train fare is invalid", 500);
+    }
+    const totalAmountMinor = unitFareMinor * seats.length;
+    if (!Number.isFinite(totalAmountMinor)) {
+        throw new BookingServiceError("Booking total is invalid", 500);
+    }
 
-    const newBooking: Booking = {
-        trainId: new ObjectId(payload.trainId),
+    const booking: Booking = {
+        _id: bookingId,
+        trainId: trainDatabaseId,
+        journeyDate,
+        seatClassCode,
+        coachCode,
+        boardingStation: boardingStation || train.origin,
         trainName: train.name,
         trainNumber: train.number,
         origin: train.origin,
         destination: train.destination,
         departureTime: train.departureTime,
-        passengerName: String(payload.passengerName).trim(),
-        passengerEmail: String(payload.passengerEmail).trim().toLowerCase(),
+        passengerName,
+        passengerEmail,
         passengerPhone: payload.passengerPhone?.trim() || "",
-        seats: cleanSeats,
+        seats,
         unitFareMinor,
         totalAmountMinor,
         currency: "BDT",
         status: "pending_payment",
-        tranId,
-        expiresAt,
+        pnr: `RS-${bookingId.toHexString().slice(-8).toUpperCase()}`,
+        tranId: `TXN-${bookingId.toHexString().toUpperCase()}`,
+        expiresAt: expiresAt.toISOString(),
         createdAt: now.toISOString(),
         updatedAt: now.toISOString(),
     };
 
-    const result = await bookingCollection.insertOne(newBooking);
-    return { _id: result.insertedId, ...newBooking };
+    await bookingCollection.insertOne(booking);
+
+    try {
+        await seatLockCollection.deleteMany({
+            trainId: trainDatabaseId,
+            journeyDate,
+            expiresAt: { $lte: now },
+        });
+        await seatLockCollection.insertMany(
+            seats.map((seatCode) => ({
+                trainId: trainDatabaseId,
+                journeyDate,
+                seatClassCode,
+                coachCode,
+                seatCode,
+                bookingId,
+                expiresAt,
+            })),
+            { ordered: true }
+        );
+    } catch (error) {
+        await Promise.all([
+            seatLockCollection.deleteMany({ bookingId }),
+            bookingCollection.deleteOne({ _id: bookingId }),
+        ]);
+        if (error instanceof MongoServerError && error.code === 11000) {
+            throw new BookingServiceError(
+                "A selected seat was just booked or locked. Please refresh and choose again.",
+                409
+            );
+        }
+        throw error;
+    }
+
+    return booking;
 };
 
 const getBookingsByEmail = async (email: string) => {
@@ -103,6 +263,17 @@ const getBookingsByEmail = async (email: string) => {
         .find({ passengerEmail: email.trim().toLowerCase() })
         .sort({ createdAt: -1 })
         .toArray();
+};
+
+const getAllBookings = async (date?: string) => {
+    const query = date
+        ? { $or: [{ journeyDate: date }, { journeyDate: { $exists: false } }] }
+        : {};
+    return bookingCollection.find(query).sort({ createdAt: -1 }).toArray();
+};
+
+const getBookingByPnr = async (pnr: string) => {
+    return bookingCollection.findOne({ pnr: pnr.trim().toUpperCase() });
 };
 
 const getBookingById = async (id: string) => {
@@ -114,5 +285,7 @@ export default {
     getBookedSeatsByTrain,
     initiateBooking,
     getBookingsByEmail,
+    getAllBookings,
+    getBookingByPnr,
     getBookingById,
 };

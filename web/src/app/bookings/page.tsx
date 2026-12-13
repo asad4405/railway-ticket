@@ -25,12 +25,27 @@ export default async function BookingsPage({
     const params = await searchParams;
     const trainId = params.trainId?.trim() ?? "";
     const date = params.date?.trim() ?? "";
-    const seatClass = params.seatClass?.trim() || "SNIGDHA";
+    const requestedClass = params.seatClass?.trim() ?? "";
     const bookingId = params.bookingId?.trim() ?? "";
 
-    const trains = await fetchTrains();
+    const trains = await fetchTrains({ date });
     const selectedTrain =
         trains.find((t) => t._id === trainId) ?? trains[0] ?? null;
+    const selectedClass =
+        selectedTrain?.classes?.find(
+            (item) => item.code === requestedClass.toUpperCase()
+        ) ?? selectedTrain?.classes?.[0];
+    const seatClass = selectedClass?.code ?? "";
+    const search = new URLSearchParams({
+        trainId: selectedTrain?._id ?? "",
+        seatClass,
+        open: "1",
+    });
+    if (date) search.set("date", date);
+    if (selectedClass?.coaches[0]?.code) {
+        search.set("coach", selectedClass.coaches[0].code);
+    }
+    search.set("seats", "");
 
     return (
         <div className="min-h-[calc(100vh-4rem)] bg-slate-50/70">
@@ -76,7 +91,9 @@ export default async function BookingsPage({
                                         Departure: {selectedTrain.departureTime}
                                     </CardDescription>
                                 </div>
-                                <Badge variant="secondary">{seatClass}</Badge>
+                                {seatClass ? (
+                                    <Badge variant="secondary">{seatClass}</Badge>
+                                ) : null}
                             </div>
                         </CardHeader>
 
@@ -84,15 +101,13 @@ export default async function BookingsPage({
                             <div className="text-sm text-slate-600">
                                 Base Fare:{" "}
                                 <span className="font-bold text-slate-900">
-                                    ৳ {selectedTrain.fare?.amountMinor ?? 0}
+                                    ৳ {selectedClass?.fareAmount ?? selectedTrain.fare?.amountMinor ?? 0}
                                 </span>
                                 {date ? ` • Journey Date: ${date}` : ""}
                             </div>
 
                             <Link
-                                href={`/trains/search?trainId=${selectedTrain._id}&seatClass=${encodeURIComponent(
-                                    seatClass
-                                )}${date ? `&date=${encodeURIComponent(date)}` : ""}&open=1`}
+                                href={`/trains/search?${search.toString()}`}
                                 className={buttonVariants({
                                     className: "bg-emerald-800 text-white hover:bg-emerald-900",
                                 })}

@@ -6,13 +6,14 @@ export interface TrainFare {
 export interface TrainCoachOption {
     code: string;
     seats: string[];
+    availableSeats?: number;
 }
 
 export interface TrainClassOption {
     code: string;
     fareAmount: number;
-    availableSeats: number;
-    coaches?: TrainCoachOption[];
+    availableSeats?: number;
+    coaches: TrainCoachOption[];
 }
 
 export interface TrainItem {
@@ -27,6 +28,9 @@ export interface TrainItem {
     capacity?: number;
     confirmedCount?: number;
     classes?: TrainClassOption[];
+    classesGeneratedFromCapacity?: boolean;
+    activeUserCount?: number;
+    durationMinutes?: number | null;
 }
 
 export interface TrainFormInput {
@@ -38,4 +42,5 @@ export interface TrainFormInput {
     arrivalTime: string;
     fareAmount: number;
     capacity: number;
+    classes?: TrainClassOption[];
 }

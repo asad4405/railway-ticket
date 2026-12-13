@@ -1,21 +1,21 @@
 import Link from "next/link";
-import { Ticket, Train, Calendar, Search } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Search, Ticket } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import {
     Card,
     CardContent,
     CardDescription,
-    CardFooter,
     CardHeader,
     CardTitle,
 } from "@/components/ui/card";
 
 export default function PassengerDashboard({
     name,
+    email,
     phone,
 }: {
     name: string;
+    email: string;
     phone?: string | null;
 }) {
     return (
@@ -27,78 +27,39 @@ export default function PassengerDashboard({
                     </h1>
                     <p className="text-sm text-muted-foreground">
                         Welcome, {name}
-                        {phone ? ` (${phone})` : ""}. Manage your journeys and download e-tickets.
+                        {phone ? ` (${phone})` : ""}. Review your bookings or find a train.
                     </p>
                 </div>
 
                 <Link
-                    href="/schedules"
+                    href="/trains/search"
                     className={buttonVariants({
                         className: "gap-2 bg-emerald-600 text-white hover:bg-emerald-700",
                     })}
                 >
                     <Search className="h-4 w-4" />
-                    Search &amp; Book Trains
+                    Search Trains
                 </Link>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <Card>
-                    <CardHeader className="flex flex-row items-center justify-between pb-2">
-                        <CardDescription>Upcoming Trips</CardDescription>
-                        <Calendar className="h-4 w-4 text-emerald-600" />
-                    </CardHeader>
-                    <CardContent>
-                        <div className="text-2xl font-bold">0</div>
-                    </CardContent>
-                </Card>
-
-                <Card>
-                    <CardHeader className="flex flex-row items-center justify-between pb-2">
-                        <CardDescription>Total Tickets</CardDescription>
-                        <Ticket className="h-4 w-4 text-emerald-600" />
-                    </CardHeader>
-                    <CardContent>
-                        <div className="text-2xl font-bold">0</div>
-                    </CardContent>
-                </Card>
-
-                <Card>
-                    <CardHeader className="flex flex-row items-center justify-between pb-2">
-                        <CardDescription>Account Status</CardDescription>
-                        <Train className="h-4 w-4 text-emerald-600" />
-                    </CardHeader>
-                    <CardContent>
-                        <Badge className="bg-emerald-600 text-white hover:bg-emerald-600">
-                            Verified Passenger
-                        </Badge>
-                    </CardContent>
-                </Card>
             </div>
 
             <Card>
                 <CardHeader>
-                    <CardTitle>Your Booked Tickets</CardTitle>
+                    <CardTitle className="flex items-center gap-2">
+                        <Ticket className="h-5 w-5 text-emerald-600" />
+                        Your Bookings
+                    </CardTitle>
                     <CardDescription>
-                        Active and past railway e-tickets booked from your account.
+                        View your current, pending, and past train bookings.
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <p className="text-sm text-muted-foreground">
-                        You do not have any booked train tickets yet.
-                    </p>
-                </CardContent>
-                <CardFooter>
                     <Link
-                        href="/schedules"
-                        className={buttonVariants({
-                            variant: "outline",
-                            className: "border-emerald-600 text-emerald-700 hover:bg-emerald-50",
-                        })}
+                        href={`/dashboard/my-bookings?email=${encodeURIComponent(email)}`}
+                        className={buttonVariants({ variant: "outline" })}
                     >
-                        Browse Train Schedules
+                        View my bookings
                     </Link>
-                </CardFooter>
+                </CardContent>
             </Card>
         </div>
     );

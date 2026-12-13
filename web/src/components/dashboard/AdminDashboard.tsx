@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { Train, Ticket, Users, Banknote, Plus } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { ClipboardList, Plus, Train } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import {
     Card,
@@ -9,28 +8,6 @@ import {
     CardHeader,
     CardTitle,
 } from "@/components/ui/card";
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from "@/components/ui/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-
-const stats = [
-    { label: "Total Trains", value: "24", note: "+2 active routes", icon: Train },
-    { label: "Tickets Sold Today", value: "1,420", note: "84% seat occupancy", icon: Ticket },
-    { label: "Registered Users", value: "8,950", note: "Active accounts", icon: Users },
-    { label: "Daily Revenue", value: "৳ 6,84,500", note: "SSLCommerz verified", icon: Banknote },
-];
-
-const recentTrains = [
-    { code: "701", name: "Suborno Express", route: "Chattogram → Dhaka", status: "On Time" },
-    { code: "705", name: "Ekota Express", route: "Dhaka → Panchagarh", status: "On Time" },
-    { code: "757", name: "Drutojan Express", route: "Dhaka → Dinajpur", status: "Delayed" },
-];
 
 export default function AdminDashboard({ name }: { name: string }) {
     return (
@@ -39,7 +16,7 @@ export default function AdminDashboard({ name }: { name: string }) {
                 <div>
                     <h1 className="text-2xl font-bold tracking-tight">Admin Dashboard</h1>
                     <p className="text-sm text-muted-foreground">
-                        Welcome back, {name}. Manage trains, schedules, fares, and user roles.
+                        Welcome back, {name}. Manage train inventory and review live bookings.
                     </p>
                 </div>
 
@@ -50,94 +27,45 @@ export default function AdminDashboard({ name }: { name: string }) {
                     })}
                 >
                     <Plus className="h-4 w-4" />
-                    Add New Train
+                    Manage Trains
                 </Link>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                {stats.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                        <Card key={item.label}>
-                            <CardHeader className="flex flex-row items-center justify-between pb-2">
-                                <CardDescription className="font-medium">
-                                    {item.label}
-                                </CardDescription>
-                                <Icon className="h-4 w-4 text-emerald-600" />
-                            </CardHeader>
-                            <CardContent>
-                                <div className="text-2xl font-bold">{item.value}</div>
-                                <p className="mt-1 text-xs text-muted-foreground">{item.note}</p>
-                            </CardContent>
-                        </Card>
-                    );
-                })}
+            <div className="grid gap-4 md:grid-cols-2">
+                <Link href="/dashboard/trains" className="block">
+                    <Card className="h-full transition-colors hover:border-emerald-600">
+                        <CardHeader>
+                            <CardTitle className="flex items-center gap-2">
+                                <Train className="h-5 w-5 text-emerald-600" />
+                                Train Inventory
+                            </CardTitle>
+                            <CardDescription>
+                                Create, edit, and remove trains, classes, coaches, and seat definitions.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent className="text-sm font-medium text-emerald-700">
+                            Open train management
+                        </CardContent>
+                    </Card>
+                </Link>
+
+                <Link href="/dashboard/bookings?role=admin" className="block">
+                    <Card className="h-full transition-colors hover:border-emerald-600">
+                        <CardHeader>
+                            <CardTitle className="flex items-center gap-2">
+                                <ClipboardList className="h-5 w-5 text-emerald-600" />
+                                Booking Overview
+                            </CardTitle>
+                            <CardDescription>
+                                Review current and past passenger booking records from the API.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent className="text-sm font-medium text-emerald-700">
+                            View bookings
+                        </CardContent>
+                    </Card>
+                </Link>
             </div>
-
-            <Tabs defaultValue="trains" className="space-y-4">
-                <TabsList>
-                    <TabsTrigger value="trains">Active Trains</TabsTrigger>
-                    <TabsTrigger value="bookings">Recent Bookings</TabsTrigger>
-                </TabsList>
-
-                <TabsContent value="trains">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Intercity Train Fleet</CardTitle>
-                            <CardDescription>
-                                Live operational status of scheduled intercity trains.
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead>Train No</TableHead>
-                                        <TableHead>Train Name</TableHead>
-                                        <TableHead>Route</TableHead>
-                                        <TableHead className="text-right">Status</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {recentTrains.map((train) => (
-                                        <TableRow key={train.code}>
-                                            <TableCell className="font-medium">{train.code}</TableCell>
-                                            <TableCell>{train.name}</TableCell>
-                                            <TableCell>{train.route}</TableCell>
-                                            <TableCell className="text-right">
-                                                <Badge
-                                                    variant={train.status === "On Time" ? "default" : "destructive"}
-                                                    className={
-                                                        train.status === "On Time"
-                                                            ? "bg-emerald-600 hover:bg-emerald-600"
-                                                            : ""
-                                                    }
-                                                >
-                                                    {train.status}
-                                                </Badge>
-                                            </TableCell>
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
-                        </CardContent>
-                    </Card>
-                </TabsContent>
-
-                <TabsContent value="bookings">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Recent Ticket Bookings</CardTitle>
-                            <CardDescription>
-                                Latest passenger e-ticket transactions will appear here.
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent className="text-sm text-muted-foreground">
-                            Booking records will appear here once connected.
-                        </CardContent>
-                    </Card>
-                </TabsContent>
-            </Tabs>
         </div>
     );
 }

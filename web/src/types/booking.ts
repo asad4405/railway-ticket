@@ -8,6 +8,10 @@ export interface BookingItem {
     origin: string;
     destination: string;
     departureTime: string;
+    journeyDate?: string;
+    seatClassCode?: string;
+    coachCode?: string;
+    boardingStation?: string;
     passengerName: string;
     passengerEmail: string;
     passengerPhone?: string;
@@ -23,8 +27,19 @@ export interface BookingItem {
     updatedAt: string;
 }
 
+export interface SeatAvailability {
+    seatCode: string;
+    seatClassCode?: string;
+    coachCode?: string;
+    status: "in_progress" | "booked";
+}
+
 export interface CreateBookingInput {
     trainId: string;
+    journeyDate: string;
+    seatClassCode: string;
+    coachCode: string;
+    boardingStation?: string;
     passengerName: string;
     passengerEmail: string;
     passengerPhone?: string;

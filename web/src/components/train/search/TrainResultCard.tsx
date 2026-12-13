@@ -32,12 +32,30 @@ export default function TrainResultCard({
         if (to) params.set("to", to);
         if (date) params.set("date", date);
         params.set("trainId", train._id);
-        if (extra.seatClass) params.set("seatClass", extra.seatClass);
+        const seatClass = extra.seatClass ?? activeClass;
+        if (seatClass) {
+            params.set("seatClass", seatClass);
+            const selectedClass = classCards.find((item) => item.code === seatClass);
+            const coach = extra.coach ?? selectedClass?.coaches[0]?.code;
+            if (coach) params.set("coach", coach);
+        }
+        params.set("seats", extra.seats ?? "");
         if (extra.open === "1") params.set("open", "1");
         return `/trains/search?${params.toString()}`;
     }
 
-    const displayDate = date || "23 DEC";
+    const displayDate = date
+        ? new Date(`${date}T00:00:00.000Z`).toLocaleDateString(undefined, {
+              day: "2-digit",
+              month: "short",
+          })
+        : "";
+    const duration =
+        train.durationMinutes === null || train.durationMinutes === undefined
+            ? "Duration unavailable"
+            : `${Math.floor(train.durationMinutes / 60)}h ${String(
+                  train.durationMinutes % 60
+              ).padStart(2, "0")}m`;
 
     return (
         <div className="overflow-hidden rounded-md border border-slate-200 bg-white shadow-xs">
@@ -49,7 +67,9 @@ export default function TrainResultCard({
                     </h2>
                     <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-emerald-700">
                         <Users className="h-3.5 w-3.5" />
-                        <span>0+ users are trying to book ticket(s)</span>
+                        <span>
+                            {train.activeUserCount ?? 0} active passenger(s) with reservations
+                        </span>
                     </p>
                 </div>
 
@@ -72,7 +92,8 @@ export default function TrainResultCard({
             <div className="grid grid-cols-1 items-center gap-4 border-y border-slate-100 px-4 py-4 sm:px-6 md:grid-cols-12">
                 <div className="md:col-span-3">
                     <p className="text-sm font-bold text-slate-800 sm:text-base">
-                        {displayDate}, {train.departureTime}
+                        {displayDate ? `${displayDate}, ` : ""}
+                        {train.departureTime}
                     </p>
                     <p className="text-xs text-slate-500">{train.origin}</p>
                 </div>
@@ -83,12 +104,13 @@ export default function TrainResultCard({
                         <div className="h-3 w-3 rounded-xs border border-slate-300 bg-white" />
                         <div className="h-px flex-1 bg-slate-200" />
                     </div>
-                    <span className="mt-1.5 text-xs text-slate-400">04h 06m</span>
+                    <span className="mt-1.5 text-xs text-slate-400">{duration}</span>
                 </div>
 
                 <div className="md:col-span-2 md:text-right">
                     <p className="text-sm font-bold text-slate-800 sm:text-base">
-                        {displayDate}, {train.arrivalTime}
+                        {displayDate ? `${displayDate}, ` : ""}
+                        {train.arrivalTime}
                     </p>
                     <p className="text-xs text-slate-500">{train.destination}</p>
                 </div>
@@ -108,7 +130,8 @@ export default function TrainResultCard({
             <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
                 {classCards.map((cls) => {
                     const isSelected = isExpanded && activeClass === cls.code;
-                    const hasTickets = cls.availableSeats > 0;
+                    const availableSeats = cls.availableSeats ?? 0;
+                    const hasTickets = Boolean(date) && availableSeats > 0;
 
                     return (
                         <div
@@ -131,7 +154,7 @@ export default function TrainResultCard({
                                     ৳{cls.fareAmount}
                                 </p>
                                 <p className="text-[11px] font-medium text-slate-500">
-                                    Including VAT
+                                    Fare per seat
                                 </p>
                             </div>
 
@@ -143,9 +166,15 @@ export default function TrainResultCard({
                             >
                                 <div>
                                     <p className="text-[11px] leading-tight text-slate-600">
-                                        Available Tickets
-                                        <br />
-                                        (Counter + Online)
+                                            {date ? (
+                                                <>
+                                                    Available Tickets
+                                                    <br />
+                                                    (Counter + Online)
+                                                </>
+                                            ) : (
+                                                "Select a date to see availability"
+                                            )}
                                     </p>
                                     <p
                                         className={cn(
@@ -153,7 +182,7 @@ export default function TrainResultCard({
                                             hasTickets ? "text-emerald-700" : "text-rose-500"
                                         )}
                                     >
-                                        {cls.availableSeats}
+                                        {date ? availableSeats : "—"}
                                     </p>
                                 </div>
 

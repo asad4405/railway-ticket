@@ -14,10 +14,24 @@ export interface Train {
     amountMinor: number; 
     currency: "BDT";
   };
+  classes?: TrainClass[];
   capacity: number; 
   confirmedCount: number; 
   createdAt: string;
   updatedAt: string;
+}
+
+export interface TrainCoach {
+  code: string;
+  seats: string[];
+  availableSeats?: number;
+}
+
+export interface TrainClass {
+  code: string;
+  fareAmount: number;
+  coaches: TrainCoach[];
+  availableSeats?: number;
 }
 
 export const trainCollection = db.collection<OptionalId<Train>>("trains");
