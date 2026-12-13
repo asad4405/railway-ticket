@@ -26,7 +26,6 @@ import {
 export default function Banner() {
     return (
         <section className="relative overflow-hidden bg-linear-to-br from-emerald-950 via-emerald-900 to-slate-900 text-white">
-
             <div className="pointer-events-none absolute inset-0 opacity-10">
                 <div className="absolute -right-24 -top-24 h-96 w-96 rounded-full bg-emerald-400 blur-3xl" />
                 <div className="absolute bottom-0 left-10 h-72 w-72 rounded-full bg-teal-300 blur-3xl" />
@@ -50,9 +49,9 @@ export default function Banner() {
                     </h1>
 
                     <p className="mt-4 text-base text-slate-300 sm:text-lg">
-                        Search live train schedules, choose your preferred coach & seat
-                        class, and download your verified e-ticket instantly without standing
-                        in line.
+                        Search live train schedules, choose your preferred coach & seat class,
+                        and download your verified e-ticket instantly without standing in
+                        line.
                     </p>
 
                     {/* Trust Highlights */}
@@ -72,7 +71,7 @@ export default function Banner() {
                     </div>
                 </div>
 
-                {/* Static Train Search Card */}
+                {/* Train Search Card */}
                 <Card className="mx-auto mt-10 max-w-5xl border-0 bg-white/95 text-slate-900 shadow-2xl backdrop-blur">
                     <CardContent className="p-5 sm:p-7">
                         <form
@@ -134,7 +133,6 @@ export default function Banner() {
                                     name="date"
                                     type="date"
                                     className="h-11 border-slate-200 focus-visible:ring-emerald-600"
-                                    required
                                 />
                             </div>
 

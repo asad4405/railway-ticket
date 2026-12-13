@@ -1,6 +1,18 @@
 export interface TrainFare {
     amountMinor: number;
-    currency: "BDT";
+    currency: string;
+}
+
+export interface TrainCoachOption {
+    code: string;
+    seats: string[];
+}
+
+export interface TrainClassOption {
+    code: string;
+    fareAmount: number;
+    availableSeats: number;
+    coaches?: TrainCoachOption[];
 }
 
 export interface TrainItem {
@@ -11,12 +23,10 @@ export interface TrainItem {
     destination: string;
     departureTime: string;
     arrivalTime: string;
-    timezone: "Asia/Dhaka";
-    fare: TrainFare;
-    capacity: number;
-    confirmedCount: number;
-    createdAt?: string;
-    updatedAt?: string;
+    fare?: TrainFare;
+    capacity?: number;
+    confirmedCount?: number;
+    classes?: TrainClassOption[];
 }
 
 export interface TrainFormInput {
